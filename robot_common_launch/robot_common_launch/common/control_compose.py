@@ -355,14 +355,9 @@ def normalize_single_arm_compose(
             cm.pop(key, None)
 
     base_joints = _extract_base_joint_state_joints(base_config or {})
-    extra_joints = (
-        [gripper_joint]
-        if gripper_joint and gripper_joint not in base_joints
-        else []
-    )
     composed["joint_state_broadcaster"] = {
         "ros__parameters": {
-            "joints": base_joints + extra_joints,
+            "joints": base_joints,
             "interfaces": ["position", "velocity", "effort"],
         }
     }
@@ -376,21 +371,14 @@ def _extract_side_from_robot_yaml(config: Dict[str, Any], side: str, category: s
         key = f"{side}_gripper_controller"
         if key in config:
             fragment[key] = copy.deepcopy(config[key])
-            joint = (
-                config[key].get("ros__parameters", {}).get("joint")
-                or f"{side}_gripper_joint"
-            )
-            fragment["joint_state_extra_joints"] = [joint]
+            fragment.setdefault("joint_state_extra_joints", [])
         elif side == "left" and "gripper_controller" in config:
-            joint = (
-                config["gripper_controller"]
-                .get("ros__parameters", {})
-                .get("joint", "gripper_joint")
-            )
             fragment["gripper_controller"] = copy.deepcopy(config["gripper_controller"])
-            fragment["joint_state_extra_joints"] = [joint]
+            # NOTE: do NOT add gripper_joint to joint_state_broadcaster extras —
+            # the joint may not exist in hardware when enable_gripper:=false.
+            fragment.setdefault("joint_state_extra_joints", [])
         else:
-            fragment.setdefault("joint_state_extra_joints", [f"{side}_gripper_joint"])
+            pass  # no gripper_controller in config → no extra joints to add
     elif category == "hand":
         key = f"{side}_hand_controller"
         if key in config:
